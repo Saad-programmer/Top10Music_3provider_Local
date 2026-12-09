@@ -40,7 +40,11 @@ The content is organized as follows:
 </file_summary>
 
 <directory_structure>
+architecture_deux_conteneurs.png
+architecture_un_conteneur.png
 ClassDiagram.liveclass
+diagramme_classes.png
+diagramme_composants.png
 doc.md
 Dockerfile
 server.js
@@ -83,12 +87,10 @@ CMD ["node", "server.js"]
 </file>
 
 <file path="server.js">
-// Top 10 Music — un seul fichier, aucune dépendance (Node 18+ : fetch intégré)
 const http = require('http');
 
 const PORT = process.env.PORT || 3000;
 
-// Fournisseurs : Deezer (JSON) et iTunes (XML)
 const PROVIDERS = {
   deezer: {
     label: 'Deezer (JSON)',
@@ -118,10 +120,12 @@ const PROVIDERS = {
 const decode = (s) => s.replace(/&amp;/g, '&').replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&quot;/g, '"').replace(/&#39;|&apos;/g, "'");
 const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 
+// async/await : await attend la fin de l'appel réseau avant de poursuivre.
 async function fetchTop10(provider, genre) {
   const p = PROVIDERS[provider];
   const res = await fetch(p.url(genre, 10), { headers: { 'User-Agent': 'top10-music/1.0' } });
   if (!res.ok) throw new Error(`Le fournisseur a répondu ${res.status}`);
+  // await attend aussi la lecture du contenu textuel de la réponse.
   return p.parse(await res.text()).slice(0, 10);
 }
 
@@ -151,15 +155,23 @@ ${error ? `<p class="err">Erreur : ${esc(error)}</p>` : ''}${list}
 </body></html>`;
 }
 
+// Alternative à app.get() : on utilise http.createServer() car Express n'est pas utilisé.
 http.createServer(async (req, res) => {
   const url = new URL(req.url, 'http://localhost');
   if (url.pathname !== '/') { res.writeHead(404); return res.end('Not found'); }
+
   let provider = url.searchParams.get('provider');
   if (!PROVIDERS[provider]) provider = 'deezer';
   let genre = url.searchParams.get('genre') ?? '0';
-  if (!(genre in PROVIDERS[provider].genres)) genre = '0'; // genre invalide après changement de fournisseur
+  if (!(genre in PROVIDERS[provider].genres)) genre = '0';
+
+  // async/await : on attend le résultat de fetchTop10 avant de construire la réponse.
   let tracks = null, error = null;
   try { tracks = await fetchTop10(provider, genre); } catch (e) { error = e.message; }
+
+  // res.json() n'est pas utilisé : il appartient à Express et envoie du JSON au navigateur.
+  // response.json() convertirait une réponse fetch JSON en objet JavaScript.
+  // Ici, on envoie du HTML avec res.writeHead() et res.end().
   res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8' });
   res.end(page(provider, genre, tracks, error));
 }).listen(PORT, () => console.log(`Top 10 Music sur http://localhost:${PORT}`));
